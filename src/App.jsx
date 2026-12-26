@@ -16,6 +16,7 @@ const initialDraft = (template) => ({
   passcode: '',
   musicUrl: '',
   photos: [],
+  palette: template.palette,
   updatedAt: Date.now()
 });
 
@@ -83,12 +84,26 @@ function Header({ onHome, onPages, onBrowse, menuOpen, setMenuOpen }) {
 }
 
 function Home({ onCreate, activeCategory, setActiveCategory, query, setQuery, sort, setSort }) {
+  const [favorites, setFavorites] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('little-things-favorites') || '[]'); } catch { return []; }
+  });
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [surprise, setSurprise] = useState(false);
+  const toggleFavorite = (id) => setFavorites((current) => {
+    const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+    localStorage.setItem('little-things-favorites', JSON.stringify(next));
+    return next;
+  });
+  const pickSurprise = () => {
+    const pool = TEMPLATES.filter((t) => activeCategory === 'all' || t.category === activeCategory);
+    if (pool.length) onCreate(pool[Math.floor(Math.random() * pool.length)].id);
+  };
   const filtered = useMemo(() => {
-    let items = TEMPLATES.filter((t) => (activeCategory === 'all' || t.category === activeCategory) && (t.title + ' ' + t.category + ' ' + t.tagline).toLowerCase().includes(query.toLowerCase()));
+    let items = TEMPLATES.filter((t) => (activeCategory === 'all' || t.category === activeCategory) && (t.title + ' ' + t.category + ' ' + t.tagline).toLowerCase().includes(query.toLowerCase()) && (!favoritesOnly || favorites.includes(t.id)));
     if (sort === 'az') items = [...items].sort((a, b) => a.title.localeCompare(b.title));
     if (sort === 'new') items = [...items].sort((a, b) => Number(b.isNew) - Number(a.isNew));
     return items;
-  }, [activeCategory, query, sort]);
+  }, [activeCategory, query, sort, favoritesOnly, favorites]);
 
   return <>
     <main>
@@ -147,10 +162,14 @@ function Home({ onCreate, activeCategory, setActiveCategory, query, setQuery, so
           <label className="search-box"><Search size={18}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search birthday, sorry, cute…" /><kbd>⌕</kbd></label>
           <label className="sort-select"><span>Sort by</span><select value={sort} onChange={(e) => setSort(e.target.value)}><option value="featured">Curated</option><option value="new">Recently added</option><option value="az">A to Z</option></select><ChevronDown size={14}/></label>
         </div>
+        <div className="gallery-tools-row">
+          <button className={favoritesOnly ? 'filter-toggle active' : 'filter-toggle'} onClick={() => setFavoritesOnly(!favoritesOnly)}><Heart size={14} fill={favoritesOnly ? 'currentColor' : 'none'}/> {favoritesOnly ? 'Showing favourites' : 'My favourites'} <span>{favorites.length}</span></button>
+          <button className="surprise-button" onClick={pickSurprise}><Sparkles size={15}/> Surprise me</button>
+        </div>
         <div className="category-pills">{CATEGORIES.map((cat) => <button key={cat.id} onClick={() => setActiveCategory(cat.id)} className={activeCategory === cat.id ? 'category-pill active' : 'category-pill'}>{cat.emoji} {cat.label}{cat.id === 'all' && <span>{TEMPLATES.length}</span>}</button>)}</div>
         <div className="gallery-meta"><span>{filtered.length} designs to fall for</span><span>♡ made with care</span></div>
         <div className="template-grid">
-          {filtered.map((template, index) => <TemplateCard template={template} key={template.id} index={index} onCreate={onCreate} />)}
+          {filtered.map((template, index) => <TemplateCard template={template} key={template.id} index={index} onCreate={onCreate} favorite={favorites.includes(template.id)} onFavorite={() => toggleFavorite(template.id)} />)}
         </div>
         {filtered.length === 0 && <div className="empty-state"><span>🌱</span><h3>No little things found.</h3><p>Try a different word or choose another feeling.</p><button className="button button-outline" onClick={() => { setQuery(''); setActiveCategory('all'); }}>Show every design</button></div>}
       </section>
@@ -164,7 +183,7 @@ function ArrowUpRightIcon() { return <span className="arrow-up-right">↗</span>
 function Step({ num, icon, title, text }) {
   return <div className="step-card"><div className="step-top"><span>{num}</span><i>{icon}</i></div><h3>{title}</h3><p>{text}</p><div className="step-line"></div></div>;
 }
-function TemplateCard({ template, index, onCreate }) {
+function TemplateCard({ template, index, onCreate, favorite, onFavorite }) {
   return <article className="template-card">
     <button className="template-art" style={{ '--card-bg': template.palette.bg, '--card-ink': template.palette.ink, '--card-accent': template.palette.accent }} onClick={() => onCreate(template.id)} aria-label={'Customize ' + template.title}>
       <div className={'mini-scene scene-' + (index % 5)}>
@@ -176,6 +195,7 @@ function TemplateCard({ template, index, onCreate }) {
       </div>
       <span className="art-open">Make it yours <ArrowRight size={13}/></span>
     </button>
+    <button className={favorite ? 'favorite-button is-favorite' : 'favorite-button'} onClick={onFavorite} aria-label={favorite ? 'Remove from favourites' : 'Add to favourites'} title={favorite ? 'Remove from favourites' : 'Save this design'}><Heart size={16} fill={favorite ? 'currentColor' : 'none'}/></button>
     <div className="template-info"><div><span className="template-category">{template.category}</span><h3>{template.title} <span>{template.emoji}</span></h3><p>{template.tagline}</p></div><button className="circle-arrow" onClick={() => onCreate(template.id)} aria-label={'Customize ' + template.title}><ArrowUpRightIcon/></button></div>
   </article>;
 }
@@ -234,6 +254,18 @@ function Editor({ template, onBack }) {
           <Field label="A DATE TO REMEMBER" hint="Optional. Add a birthday, anniversary or countdown date."><input type="date" value={draft.date} onChange={(e) => update('date', e.target.value)} /></Field>
           <Field label="A SECRET PASSCODE" hint="Optional visual gate in this prototype only. Do not use it for sensitive content."><input value={draft.passcode} onChange={(e) => update('passcode', e.target.value)} maxLength={32} placeholder="Leave blank for an open page"/></Field>
           <Field label="YOUR SONG" hint="Optional Spotify or YouTube link. Playback depends on the recipient's browser and provider."><input value={draft.musicUrl} onChange={(e) => update('musicUrl', e.target.value)} placeholder="Paste a song link"/></Field>
+          <Field label="PICK YOUR COLOURS" hint="Give this page its own little mood.">
+            <div className="palette-picker">
+              {[
+                { name: 'Rose', bg: '#fff0ed', ink: '#513b3b', accent: '#d88b91' },
+                { name: 'Midnight', bg: '#25283b', ink: '#fff5e9', accent: '#d6a6b5' },
+                { name: 'Sage', bg: '#edf1e6', ink: '#35463b', accent: '#8da58a' },
+                { name: 'Butter', bg: '#fff4d8', ink: '#59472e', accent: '#d7a84f' },
+                { name: 'Lilac', bg: '#f0eafa', ink: '#443957', accent: '#a58acb' },
+                { name: 'Paper', bg: '#fffaf2', ink: '#51483f', accent: '#bd9b7d' }
+              ].map((palette) => <button type="button" key={palette.name} className={'palette-swatch ' + (draft.palette?.name === palette.name ? 'chosen' : '')} onClick={() => update('palette', palette)} style={{ '--swatch': palette.bg, '--swatch-ink': palette.ink }}><span></span><small>{palette.name}</small></button>)}
+            </div>
+          </Field>
           <div className="extra-note"><Lock size={18}/><div><b>A note on privacy</b><p>Pages use an unlisted random link. This prototype passcode is a frontend-only gate and can be bypassed by a technical user. Never put sensitive information here.</p></div></div>
         </div>}
         {error && <p className="form-error">{error}</p>}
@@ -248,7 +280,7 @@ function Field({ label, hint, children }) {
   return <div className="field"><span className="field-label">{label}</span>{hint && <small className="field-hint">{hint}</small>}<div className="field-control">{children}</div></div>;
 }
 function CardPreview({ template, draft }) {
-  const palette = template.palette;
+  const palette = draft.palette || template.palette;
   return <div className="card-preview" style={{ '--preview-bg': palette.bg, '--preview-ink': palette.ink, '--preview-accent': palette.accent }}>
     <div className="preview-top-line"><span>✦ MADE FOR YOU ✦</span><span>♡</span></div>
     <div className="preview-illustration"><span>{template.emoji}</span><i>✦</i><b>✿</b></div>
@@ -278,8 +310,9 @@ function PublishModal({ page, template, onClose }) {
       escapeHtml(template.emoji) + '</div><div class="to">DEAR ' + escapeHtml(page.recipient) + '</div><h1 class="title">' + escapeHtml(page.headline) +
       '</h1><div class="message">' + escapeHtml(page.message) + '</div><div class="photos">' + photos + '</div><div class="reveal">' +
       escapeHtml(page.reveal) + '</div><div class="from">' + escapeHtml(page.from) + ' ♡</div></main></body></html>';
-    const bg = template.palette.bg;
-    const ink = template.palette.ink;
+    const palette = page.palette || template.palette;
+    const bg = palette.bg;
+    const ink = palette.ink;
     const html = standalone.replaceAll('@@BG@@', bg).replaceAll('@@INK@@', ink);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const objectUrl = URL.createObjectURL(blob);
@@ -324,7 +357,7 @@ function MyPages({ onHome, onEdit }) {
   useEffect(() => { getMyPages().then(setPages); }, []);
   const remove = async (id) => { if (!window.confirm('Delete this page from your saved pages?')) return; await deletePage(id); setPages(await getMyPages()); };
   return <main className="my-pages-page section-wrap"><button className="back-link" onClick={onHome}><ArrowLeft size={16}/> Back home</button><div className="section-kicker">YOUR LITTLE CORNER</div><h1>Pages you've <em>made.</em></h1><p className="my-pages-intro">Your saved pages live in this browser. Keep the lovely things close.</p>
-    {pages.length === 0 ? <div className="empty-state my-empty"><span>♡</span><h3>No pages made. Yet.</h3><p>Your first little page is only a few clicks away.</p><button className="button button-dark" onClick={onHome}>Explore the designs <ArrowRight size={16}/></button></div> : <div className="my-page-grid">{pages.map((page) => { const template = getTemplate(page.templateId); return <article className="my-page-card" key={page.id}><div className="my-page-art" style={{ background: template.palette.bg }}><span>{template.emoji}</span><b>{page.headline}</b><small>FOR {page.recipient}</small></div><div className="my-page-meta"><div><b>{template.title}</b><small>Updated {new Date(page.updatedAt).toLocaleDateString()}</small></div><button className="circle-arrow" onClick={() => onEdit(page.templateId)} title="Make another"><ArrowUpRightIcon/></button></div><div className="my-page-buttons"><button className="button button-outline" onClick={() => navigate('/p/' + page.id)}>Open page <ExternalLink size={14}/></button><button className="icon-button danger" onClick={() => remove(page.id)} aria-label="Delete page"><Trash2 size={16}/></button></div></article>; })}</div>}
+    {pages.length === 0 ? <div className="empty-state my-empty"><span>♡</span><h3>No pages made. Yet.</h3><p>Your first little page is only a few clicks away.</p><button className="button button-dark" onClick={onHome}>Explore the designs <ArrowRight size={16}/></button></div> : <div className="my-page-grid">{pages.map((page) => { const template = getTemplate(page.templateId); return <article className="my-page-card" key={page.id}><div className="my-page-art" style={{ background: (page.palette || template.palette).bg, color: (page.palette || template.palette).ink }}><span>{template.emoji}</span><b>{page.headline}</b><small>FOR {page.recipient}</small></div><div className="my-page-meta"><div><b>{template.title}</b><small>Updated {new Date(page.updatedAt).toLocaleDateString()}</small></div><button className="circle-arrow" onClick={() => onEdit(page.templateId)} title="Make another"><ArrowUpRightIcon/></button></div><div className="my-page-buttons"><button className="button button-outline" onClick={() => navigate('/p/' + page.id)}>Open page <ExternalLink size={14}/></button><button className="icon-button danger" onClick={() => remove(page.id)} aria-label="Delete page"><Trash2 size={16}/></button></div></article>; })}</div>}
   </main>;
 }
 function Footer({ onHome }) {
