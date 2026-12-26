@@ -15,7 +15,7 @@ const readLocal = () => {
 const writeLocal = (pages) => localStorage.setItem(STORAGE_KEY, JSON.stringify(pages));
 
 export function createId() {
-  const bytes = new Uint8Array(8);
+  const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
