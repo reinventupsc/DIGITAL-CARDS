@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, Check, ChevronDown, Copy, ExternalLink, Eye, Gift, Heart, ImagePlus, Lock, Menu, Plus, Search, Share2, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Download, ExternalLink, Eye, Gift, Heart, ImagePlus, Lock, Menu, Plus, Search, Share2, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CATEGORIES, TEMPLATES, getTemplate } from './data/templates';
 import { createId, deletePage, getMyPages, getPage, hostedStorageEnabled, imageToDataUrl, savePage } from './lib/storage';
@@ -232,9 +232,9 @@ function Editor({ template, onBack }) {
         </div>}
         {tab === 'extras' && <div className="editor-fields">
           <Field label="A DATE TO REMEMBER" hint="Optional. Add a birthday, anniversary or countdown date."><input type="date" value={draft.date} onChange={(e) => update('date', e.target.value)} /></Field>
-          <Field label="A SECRET PASSCODE" hint="Optional. The recipient must enter this before opening the page."><input value={draft.passcode} onChange={(e) => update('passcode', e.target.value)} maxLength={32} placeholder="Leave blank for an open page"/></Field>
+          <Field label="A SECRET PASSCODE" hint="Optional visual gate in this prototype only. Do not use it for sensitive content."><input value={draft.passcode} onChange={(e) => update('passcode', e.target.value)} maxLength={32} placeholder="Leave blank for an open page"/></Field>
           <Field label="YOUR SONG" hint="Optional Spotify or YouTube link. Playback depends on the recipient's browser and provider."><input value={draft.musicUrl} onChange={(e) => update('musicUrl', e.target.value)} placeholder="Paste a song link"/></Field>
-          <div className="extra-note"><Lock size={18}/><div><b>A note on privacy</b><p>Pages are unlisted and use a random link. A passcode is an extra layer, not a substitute for secure hosted storage. Avoid putting sensitive information here.</p></div></div>
+          <div className="extra-note"><Lock size={18}/><div><b>A note on privacy</b><p>Pages use an unlisted random link. This prototype passcode is a frontend-only gate and can be bypassed by a technical user. Never put sensitive information here.</p></div></div>
         </div>}
         {error && <p className="form-error">{error}</p>}
         <div className="editor-panel-bottom"><button className="button button-outline" onClick={() => setTab(tab === 'words' ? 'photos' : tab === 'photos' ? 'extras' : 'words')}> {tab === 'extras' ? 'Back to words' : 'Next step'} <ArrowRight size={15}/></button><button className="button button-dark" onClick={publish} disabled={saving}>{saving ? 'Making your page…' : success ? 'Update my page' : 'Create my page'} <Sparkles size={15}/></button></div>
@@ -245,7 +245,7 @@ function Editor({ template, onBack }) {
   </main>;
 }
 function Field({ label, hint, children }) {
-  return <label className="field"><span className="field-label">{label}</span>{hint && <small className="field-hint">{hint}</small>}<div className="field-control">{children}</div></label>;
+  return <div className="field"><span className="field-label">{label}</span>{hint && <small className="field-hint">{hint}</small>}<div className="field-control">{children}</div></div>;
 }
 function CardPreview({ template, draft }) {
   const palette = template.palette;
@@ -268,11 +268,32 @@ function PublishModal({ page, template, onClose }) {
     catch { setCopied(false); window.prompt('Copy your page link:', link); }
   };
   const share = 'https://wa.me/?text=' + encodeURIComponent('I made a little something for you ♡ ' + link);
+  const download = () => {
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+    const photos = (page.photos || []).map((src) => '<img src="' + src + '" alt="A shared memory">').join('');
+    const standalone = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
+      escapeHtml(page.headline) + '</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px;background:@@BG@@;color:@@INK@@;font-family:Georgia,serif}.card{width:min(680px,100%);padding:clamp(28px,7vw,70px);background:@@BG@@;text-align:center;box-shadow:0 20px 60px #5f3f3a1c}.eyebrow{font:10px Arial,sans-serif;letter-spacing:3px;opacity:.65}.emoji{font-size:64px;margin:36px 0 20px}.to{font:10px Arial,sans-serif;letter-spacing:2px;opacity:.65}.title{font-size:clamp(30px,7vw,48px);font-weight:normal;line-height:1.15;margin:14px 0 25px}.message{font-size:18px;line-height:1.9;white-space:pre-wrap}.photos{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:28px 0}.photos img{width:min(42%,220px);max-height:260px;object-fit:cover}.reveal{font-style:italic;font-size:18px;line-height:1.7;margin-top:34px}.from{font-size:20px;margin-top:15px}</style></head><body><main class="card"><div class="eyebrow">✦ A LITTLE PAGE MADE FOR YOU ✦</div><div class="emoji">' +
+      escapeHtml(template.emoji) + '</div><div class="to">DEAR ' + escapeHtml(page.recipient) + '</div><h1 class="title">' + escapeHtml(page.headline) +
+      '</h1><div class="message">' + escapeHtml(page.message) + '</div><div class="photos">' + photos + '</div><div class="reveal">' +
+      escapeHtml(page.reveal) + '</div><div class="from">' + escapeHtml(page.from) + ' ♡</div></main></body></html>';
+    const bg = "'" + template.palette.bg + "'";
+    const ink = "'" + template.palette.ink + "'";
+    const html = standalone.replaceAll('@@BG@@', bg).replaceAll('@@INK@@', ink);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = 'little-page-' + page.id + '.html';
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    URL.revokeObjectURL(objectUrl);
+  };
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><div className="publish-modal">
     <button className="modal-close" onClick={onClose}><X/></button>
     <div className="publish-confetti">✦ ✿ ♡</div><div className="section-kicker">IT'S A LITTLE REAL NOW</div><h2>Your page is <em>ready.</em></h2><p>A tiny piece of the internet, made with a whole lot of heart.</p>
     <div className="share-link-box"><span>{link}</span><button onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied!' : 'Copy link'}</button></div>
-    <div className="publish-actions"><a className="button button-dark" href={share} target="_blank" rel="noreferrer"><Share2 size={16}/> Share on WhatsApp</a><button className="button button-outline" onClick={() => { onClose(); navigate('/p/' + page.id); }}>Open your page <ExternalLink size={15}/></button></div>
+    <div className="publish-actions"><a className="button button-dark" href={share} target="_blank" rel="noreferrer"><Share2 size={16}/> Share on WhatsApp</a><button className="button button-outline" onClick={() => { onClose(); navigate('/p/' + page.id); }}>Open your page <ExternalLink size={15}/></button><button className="button button-outline" onClick={download}><Download size={15}/> Save HTML</button></div>
     {qr && <div className="qr-wrap"><img src={qr} alt="QR code for your page"/><span>Or let them scan a little hello.</span></div>}
     {!hostedStorageEnabled && <div className="local-warning">This preview is saved in this browser only. Add Supabase settings to make the link open on other devices.</div>}
     <button className="publish-done" onClick={onClose}>Back to editing</button>
