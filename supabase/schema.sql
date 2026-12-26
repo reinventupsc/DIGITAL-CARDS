@@ -1,9 +1,9 @@
 -- Optional hosted persistence for shareable pages.
 -- Run this in the Supabase SQL editor. Public pages can be read only by their
--- unguessable slug through the get_card_page RPC. Do not store highly sensitive data.
+-- random 128-bit slug through the get_card_page RPC. Do not store sensitive data.
 
 create table if not exists public.card_pages (
-  slug text primary key check (slug ~ '^[a-f0-9]{16}$'),
+  slug text primary key check (slug ~ '^[a-f0-9]{32}$'),
   template_id text not null,
   payload jsonb not null,
   created_at timestamptz not null default now(),
@@ -17,7 +17,7 @@ create policy "Anyone can create a card page"
   on public.card_pages for insert
   to anon, authenticated
   with check (
-    length(slug) = 16
+    length(slug) = 32
     and jsonb_typeof(payload) = 'object'
   );
 
@@ -26,7 +26,7 @@ create policy "Anyone can update a card page"
   on public.card_pages for update
   to anon, authenticated
   using (true)
-  with check (length(slug) = 16);
+  with check (length(slug) = 32);
 
 drop policy if exists "Anyone can delete a card page" on public.card_pages;
 create policy "Anyone can delete a card page"
