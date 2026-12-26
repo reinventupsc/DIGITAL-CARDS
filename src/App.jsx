@@ -278,8 +278,8 @@ function PublishModal({ page, template, onClose }) {
       escapeHtml(template.emoji) + '</div><div class="to">DEAR ' + escapeHtml(page.recipient) + '</div><h1 class="title">' + escapeHtml(page.headline) +
       '</h1><div class="message">' + escapeHtml(page.message) + '</div><div class="photos">' + photos + '</div><div class="reveal">' +
       escapeHtml(page.reveal) + '</div><div class="from">' + escapeHtml(page.from) + ' ♡</div></main></body></html>';
-    const bg = "'" + template.palette.bg + "'";
-    const ink = "'" + template.palette.ink + "'";
+    const bg = template.palette.bg;
+    const ink = template.palette.ink;
     const html = standalone.replaceAll('@@BG@@', bg).replaceAll('@@INK@@', ink);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const objectUrl = URL.createObjectURL(blob);
@@ -287,7 +287,7 @@ function PublishModal({ page, template, onClose }) {
     anchor.href = objectUrl;
     anchor.download = 'little-page-' + page.id + '.html';
     document.body.appendChild(anchor); anchor.click(); anchor.remove();
-    URL.revokeObjectURL(objectUrl);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   };
   return <div className="modal-backdrop" role="dialog" aria-modal="true"><div className="publish-modal">
     <button className="modal-close" onClick={onClose}><X/></button>
