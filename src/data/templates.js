@@ -67,6 +67,7 @@ const entries = [
   ['You Shine','Other','💫','A reminder of your magic'],
   ['Someday Us','Other','🏡','A little dream of tomorrow'],
   ['My Fav Human','Other','🫶','My favourite, always'],
+  ['A Little Cheer','Other','🌈','A tiny reminder that you are loved'],
   ['Until We Meet','Other','🕊️','Until the next hello']
 ];
 
